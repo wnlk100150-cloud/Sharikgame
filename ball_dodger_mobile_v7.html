@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Шарик против камней</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #0b1120;
+    font-family: system-ui, -apple-system, sans-serif;
+    color: #f8fafc;
+  }
+  #gameCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #hud {
+    position: fixed;
+    top: env(safe-area-inset-top, 12px);
+    left: 12px;
+    right: 12px;
+    padding-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 800;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+    z-index: 5;
+    pointer-events: none;
+  }
+  .hud-pill {
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    padding: 6px 10px;
+    border-radius: 12px;
+    backdrop-filter: blur(6px);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  #moneyDisplay {
+    color: #4ade80;
+    border-color: rgba(74, 222, 128, 0.35);
+  }
+  #timeDisplay {
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.35);
+  }
+  #livesDisplay {
+    letter-spacing: 1px;
+    font-size: 14px;
+  }
+  #exitMatchBtn {
+    pointer-events: auto;
+    background: rgba(30, 41, 59, 0.9);
+    color: #f8fafc;
+    border: 1px solid rgba(248, 113, 113, 0.45);
+    padding: 6px 10px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    display: none;
+  }
+  #exitMatchBtn:active {
+    transform: scale(0.94);
+    background: rgba(239, 68, 68, 0.3);
+  }
+
+  /* Экран загрузки */
+  #loaderScreen {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at center, #16223d 0%, #090d16 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    z-index: 30;
+    transition: opacity 0.45s ease, visibility 0.45s ease;
+  }
+  #loaderScreen.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .loader-orb {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #e0f2fe, #38bdf8 55%, #0284c7);
+    box-shadow: 0 0 28px rgba(56, 189, 248, 0.65);
+    margin-bottom: 24px;
+    animation: pulseOrb 1.4s ease-in-out infinite;
+  }
+  @keyframes pulseOrb {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 24px rgba(56, 189, 248, 0.55); }
+    50% { transform: scale(1.08); box-shadow: 0 0 38px rgba(56, 189, 248, 0.85); }
+  }
+  .loader-title {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: #f8fafc;
+    margin-bottom: 8px;
+  }
+  .loader-status {
+    font-size: 14px;
+    color: #94a3b8;
+    margin-bottom: 22px;
+    min-height: 20px;
+  }
+  .progress-container {
+    width: 100%;
+    max-width: 280px;
+    height: 12px;
+    background: rgba(30, 41, 59, 0.9);
+    border-radius: 999px;
+    padding: 2px;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0284c7, #38bdf8, #7dd3fc);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
+    transition: width 0.08s linear;
+  }
+  .progress-percent {
+    margin-top: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #38bdf8;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Главное меню и проигрыш */
+  #overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 17, 32, 0.88);
+    backdrop-filter: blur(5px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    z-index: 10;
+  }
+  .menu-balance {
+    background: rgba(20, 83, 45, 0.45);
+    border: 1px solid rgba(74, 222, 128, 0.45);
+    color: #4ade80;
+    font-size: 18px;
+    font-weight: 800;
+    padding: 8px 18px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  h1 {
+    font-size: 30px;
+    margin-bottom: 12px;
+    color: #38bdf8;
+    line-height: 1.2;
+  }
+  p {
+    font-size: 16px;
+    color: #cbd5e1;
+    margin-bottom: 24px;
+    line-height: 1.5;
+    max-width: 320px;
+  }
+  .menu-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 260px;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #0284c7, #38bdf8);
+    color: #0f172a;
+    border: none;
+    padding: 15px 28px;
+    font-size: 19px;
+    font-weight: 800;
+    border-radius: 14px;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(56, 189, 248, 0.35);
+  }
+  .btn-primary:active {
+    transform: scale(0.97);
+  }
+  .btn-secondary {
+    background: rgba(30, 41, 59, 0.9);
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    padding: 13px 24px;
+    font-size: 17px;
+    font-weight: 700;
+    border-radius: 14px;
+    cursor: pointer;
+  }
+  .btn-secondary:active {
+    transform: scale(0.97);
+  }
+
+  /* Окно магазина скинов */
+  #shopModal {
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 13, 22, 0.96);
+    backdrop-filter: blur(8px);
+    display: none;
+    flex-direction: column;
+    z-index: 20;
+    padding: 20px 16px;
+    padding-top: calc(env(safe-area-inset-top, 16px) + 12px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 16px) + 12px);
+  }
+  #shopModal.open {
+    display: flex;
+  }
+  .shop-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .shop-title {
+    font-size: 22px;
+    font-weight: 800;
+    color: #38bdf8;
+  }
+  .shop-balance {
+    background: rgba(20, 83, 45, 0.5);
+    border: 1px solid rgba(74, 222, 128, 0.45);
+    color: #4ade80;
+    font-size: 16px;
+    font-weight: 800;
+    padding: 6px 14px;
+    border-radius: 999px;
+  }
+  .shop-list {
+    flex: 1;
+    overflow-y: auto;
+    touch-action: pan-y;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-right: 2px;
+    margin-bottom: 14px;
+  }
+  .shop-section-label {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #94a3b8;
+    margin-top: 8px;
+    margin-bottom: 2px;
+  }
+  .shop-item {
+    background: rgba(30, 41, 59, 0.75);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    touch-action: pan-y;
+  }
+  .shop-item.equipped {
+    border-color: #38bdf8;
+    background: rgba(14, 116, 144, 0.25);
+  }
+  .item-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .item-preview {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .item-info {
+    text-align: left;
+  }
+  .item-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: #f8fafc;
+  }
+  .item-price {
+    font-size: 13px;
+    font-weight: 600;
+    color: #4ade80;
+    margin-top: 2px;
+  }
+  .item-price.owned {
+    color: #94a3b8;
+  }
+  .item-btn {
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: none;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    min-width: 92px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .item-btn.buy {
+    background: #22c55e;
+    color: #052e16;
+  }
+  .item-btn.buy:disabled {
+    background: #334155;
+    color: #64748b;
+    cursor: not-allowed;
+  }
+  .item-btn.equip {
+    background: #38bdf8;
+    color: #0f172a;
+  }
+  .item-btn.equipped {
+    background: rgba(56, 189, 248, 0.2);
+    color: #38bdf8;
+    border: 1px solid #38bdf8;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="hud">
+  <div class="hud-pill" id="livesDisplay">❤️❤️❤️</div>
+  <div class="hud-pill" id="timeDisplay">0.0с</div>
+  <div class="hud-pill" id="moneyDisplay">0$</div>
+  <button id="exitMatchBtn">В меню</button>
+</div>
+
+<!-- Экран реалистичной загрузки -->
+<div id="loaderScreen">
+  <div class="loader-orb"></div>
+  <div class="loader-title">ШАРИК ПРОТИВ КАМНЕЙ</div>
+  <div class="loader-status" id="loaderStatus">Подготовка арены...</div>
+  <div class="progress-container">
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+  <div class="progress-percent" id="progressPercent">0%</div>
+</div>
+
+<!-- Главное меню / экран конца игры -->
+<div id="overlay">
+  <div class="menu-balance" id="menuBalanceDisplay">Баланс: 0$</div>
+  <h1 id="overlayTitle">ШАРИК ПРОТИВ КАМНЕЙ</h1>
+  <p id="overlayDesc">Водите пальцем по экрану и уклоняйтесь от камней.<br>Каждые <strong>0.4 сек</strong> жизни приносят <strong>+1$</strong>!</p>
+  <div class="menu-buttons">
+    <button class="btn-primary" id="startBtn">Начать игру</button>
+    <button class="btn-secondary" id="openShopBtn">Выбор скина</button>
+  </div>
+</div>
+
+<!-- Меню выбора скина -->
+<div id="shopModal">
+  <div class="shop-header">
+    <div class="shop-title">Магазин скинов</div>
+    <div class="shop-balance" id="shopBalanceDisplay">0$</div>
+  </div>
+  <div class="shop-list" id="shopList"></div>
+  <button class="btn-primary" id="closeShopBtn" style="width: 100%;">Назад в меню</button>
+</div>
+
+<script>
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const loaderScreen = document.getElementById('loaderScreen');
+  const loaderStatus = document.getElementById('loaderStatus');
+  const progressFill = document.getElementById('progressFill');
+  const progressPercent = document.getElementById('progressPercent');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlayTitle');
+  const overlayDesc = document.getElementById('overlayDesc');
+  const startBtn = document.getElementById('startBtn');
+  const openShopBtn = document.getElementById('openShopBtn');
+  const closeShopBtn = document.getElementById('closeShopBtn');
+  const exitMatchBtn = document.getElementById('exitMatchBtn');
+  const shopModal = document.getElementById('shopModal');
+  const shopList = document.getElementById('shopList');
+  const livesDisplay = document.getElementById('livesDisplay');
+  const timeDisplay = document.getElementById('timeDisplay');
+  const moneyDisplay = document.getElementById('moneyDisplay');
+  const menuBalanceDisplay = document.getElementById('menuBalanceDisplay');
+  const shopBalanceDisplay = document.getElementById('shopBalanceDisplay');
+
+  // Расширенный каталог скинов, следов и аур
+  const SHOP_ITEMS = [
+    // Шарики
+    { id: 'ball_default', category: 'ball', name: 'Синий шар (стандарт)', price: 0, color: '#38bdf8', highlight: '#e0f2fe' },
+    { id: 'ball_red', category: 'ball', name: 'Красный шар', price: 50, color: '#ef4444', highlight: '#fecaca' },
+    { id: 'ball_green', category: 'ball', name: 'Изумрудный шар', price: 100, color: '#10b981', highlight: '#a7f3d0' },
+    { id: 'ball_white', category: 'ball', name: 'Белый шар', price: 150, color: '#f8fafc', highlight: '#ffffff' },
+    { id: 'ball_yellow', category: 'ball', name: 'Жёлтый шар', price: 200, color: '#facc15', highlight: '#fef9c3' },
+    { id: 'ball_tennis', category: 'ball', name: 'Теннисный шарик', price: 280, color: '#a3e635', highlight: '#ecfccb', special: 'tennis' },
+    { id: 'ball_purple', category: 'ball', name: 'Фиолетовый неон', price: 320, color: '#a855f7', highlight: '#f3e8ff' },
+    { id: 'ball_football', category: 'ball', name: 'Футбольный мяч', price: 400, color: '#ffffff', highlight: '#f8fafc', special: 'football' },
+    { id: 'ball_pink', category: 'ball', name: 'Розовая плазма', price: 480, color: '#ec4899', highlight: '#fce7f3' },
+    { id: 'ball_gold', category: 'ball', name: 'Золотой шарик', price: 650, color: '#f59e0b', highlight: '#fef3c7', special: 'gold' },
+    { id: 'ball_rainbow', category: 'ball', name: 'Радужный шар', price: 900, color: '#ff0080', highlight: '#ffffff', special: 'rainbow' },
+
+    // Следы
+    { id: 'trail_default', category: 'trail', name: 'Обычный след', price: 0, rgb: '56, 189, 248', preview: '#38bdf8' },
+    { id: 'trail_red', category: 'trail', name: 'Красный след', price: 350, rgb: '239, 68, 68', preview: '#ef4444' },
+    { id: 'trail_green', category: 'trail', name: 'Кислотно-зелёный след', price: 420, rgb: '34, 197, 94', preview: '#22c55e' },
+    { id: 'trail_white', category: 'trail', name: 'Белый след', price: 500, rgb: '248, 250, 252', preview: '#f8fafc' },
+    { id: 'trail_yellow', category: 'trail', name: 'Жёлтый след', price: 700, rgb: '250, 204, 21', preview: '#facc15' },
+    { id: 'trail_purple', category: 'trail', name: 'Фиолетовый шлейф', price: 850, rgb: '168, 85, 247', preview: '#a855f7' },
+    { id: 'trail_rainbow', category: 'trail', name: 'Радужный след', price: 1200, rgb: '255, 255, 255', preview: 'linear-gradient(135deg, #ef4444, #facc15, #22c55e, #38bdf8, #a855f7)', special: 'rainbow' },
+
+    // Ауры
+    { id: 'aura_none', category: 'aura', name: 'Без ауры', price: 0, preview: 'transparent' },
+    { id: 'aura_cyan', category: 'aura', name: 'Ледяная аура', price: 600, preview: '#38bdf8' },
+    { id: 'aura_fire', category: 'aura', name: 'Огненная аура', price: 800, preview: '#f97316' },
+    { id: 'aura_black', category: 'aura', name: 'Чёрная аура', price: 1000, preview: '#000000' },
+    { id: 'aura_gold', category: 'aura', name: 'Божественное сияние', price: 1500, preview: '#facc15' }
+  ];
+
+  // Общий баланс в меню (сохраняется навсегда)
+  let walletBalance = parseInt(localStorage.getItem('ball_dodger_money') || '0', 10);
+  let ownedItems = JSON.parse(localStorage.getItem('ball_dodger_owned') || '["ball_default","trail_default","aura_none"]');
+  let equipped = JSON.parse(localStorage.getItem('ball_dodger_equipped') || '{"ball":"ball_default","trail":"trail_default","aura":"aura_none"}');
+
+  function saveState() {
+    localStorage.setItem('ball_dodger_money', String(walletBalance));
+    localStorage.setItem('ball_dodger_owned', JSON.stringify(ownedItems));
+    localStorage.setItem('ball_dodger_equipped', JSON.stringify(equipped));
+  }
+
+  function getEquippedItem(category) {
+    return SHOP_ITEMS.find(item => item.id === equipped[category]) || SHOP_ITEMS.find(item => item.category === category);
+  }
+
+  let width = 0;
+  let height = 0;
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+    if (!gameRunning && !hasPausedMatch) {
+      player.x = width / 2;
+      player.y = height * 0.78;
+    } else {
+      clampPlayer();
+    }
+  }
+
+  let gameRunning = false;
+  let hasPausedMatch = false; // Флаг, что матч поставлен на паузу через выход в меню
+  let matchMoney = 0;         // Деньги текущего матча (сбрасываются в 0$ только после проигрыша)
+  let survivalTimer = 0;
+  let matchElapsedTime = 0;
+  let lives = 3;
+  let invulnTimer = 0;
+  let lastTime = 0;
+  let spawnTimer = 0;
+
+  // Фиксированная скорость камней (не меняется со временем)
+  const CONSTANT_ROCK_SPEED = 320;
+  const SPAWN_INTERVAL = 0.42;
+
+  const player = {
+    x: 0,
+    y: 0,
+    radius: 19,
+    trail: []
+  };
+
+  let rocks = [];
+  let particles = [];
+  let isTouching = false;
+  let touchOffsetX = 0;
+  let touchOffsetY = 0;
+
+  // Реалистичная загрузка (1, 2, 3 или 5 секунд)
+  function runRealisticLoader() {
+    const durations = [1000, 2000, 3000, 5000];
+    const totalDuration = durations[Math.floor(Math.random() * durations.length)];
+    const startTime = performance.now();
+
+    const stallPoint1 = 0.25 + Math.random() * 0.2;
+    const stallPoint2 = 0.65 + Math.random() * 0.2;
+
+    function easeRealistic(t) {
+      let eased = t < 0.5
+        ? 2 * t * t
+        : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+      if (Math.abs(t - stallPoint1) < 0.06) {
+        eased -= 0.025 * Math.sin(((t - stallPoint1 + 0.06) / 0.12) * Math.PI);
+      }
+      if (Math.abs(t - stallPoint2) < 0.06) {
+        eased -= 0.02 * Math.sin(((t - stallPoint2 + 0.06) / 0.12) * Math.PI);
+      }
+      return Math.max(0, Math.min(1, eased));
+    }
+
+    function updateLoader(now) {
+      const elapsed = now - startTime;
+      const rawProgress = Math.min(1, elapsed / totalDuration);
+      const visualProgress = rawProgress >= 1 ? 1 : easeRealistic(rawProgress);
+      const pct = Math.round(visualProgress * 100);
+
+      progressFill.style.width = pct + '%';
+      progressPercent.textContent = pct + '%';
+
+      if (pct < 30) {
+        loaderStatus.textContent = 'Инициализация физики...';
+      } else if (pct < 65) {
+        loaderStatus.textContent = 'Загрузка скинов и камней...';
+      } else if (pct < 95) {
+        loaderStatus.textContent = 'Настройка управления...';
+      } else {
+        loaderStatus.textContent = 'Готово!';
+      }
+
+      if (rawProgress < 1) {
+        requestAnimationFrame(updateLoader);
+      } else {
+        setTimeout(() => {
+          loaderScreen.classList.add('hidden');
+        }, 220);
+      }
+    }
+
+    requestAnimationFrame(updateLoader);
+  }
+
+  window.addEventListener('resize', resize);
+
+  // Управление пальцем для телефона
+  canvas.addEventListener('touchstart', (e) => {
+    if (!gameRunning) return;
+    e.preventDefault();
+    const touch = e.touches[0];
+    isTouching = true;
+    touchOffsetX = player.x - touch.clientX;
+    touchOffsetY = player.y - touch.clientY;
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (!gameRunning || !isTouching) return;
+    e.preventDefault();
+    const touch = e.touches[0];
+    player.x = touch.clientX + touchOffsetX;
+    player.y = touch.clientY + touchOffsetY;
+    clampPlayer();
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', () => {
+    isTouching = false;
+  });
+
+  function clampPlayer() {
+    const pad = player.radius + 6;
+    if (player.x < pad) player.x = pad;
+    if (player.x > width - pad) player.x = width - pad;
+    if (player.y < pad + 56) player.y = pad + 56;
+    if (player.y > height - pad) player.y = height - pad;
+  }
+
+  function spawnRock() {
+    const radius = Math.random() * 16 + 16;
+    const vertices = [];
+    const sides = 7;
+    for (let i = 0; i < sides; i++) {
+      const angle = (i / sides) * Math.PI * 2;
+      const dist = radius * (0.78 + Math.random() * 0.25);
+      vertices.push({
+        x: Math.cos(angle) * dist,
+        y: Math.sin(angle) * dist
+      });
+    }
+
+    rocks.push({
+      x: Math.random() * (width - radius * 2) + radius,
+      y: -radius - 10,
+      radius: radius,
+      speed: CONSTANT_ROCK_SPEED,
+      angle: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 3,
+      vertices: vertices
+    });
+  }
+
+  function createExplosion(x, y, colorA = '#38bdf8', colorB = '#f8fafc') {
+    for (let i = 0; i < 20; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = Math.random() * 200 + 50;
+      particles.push({
+        x: x,
+        y: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.45,
+        maxLife: 0.45,
+        color: i % 2 === 0 ? colorA : colorB
+      });
+    }
+  }
+
+  function formatMatchTime(sec) {
+    if (sec < 60) {
+      return `${sec.toFixed(1)}с`;
+    }
+    const mins = Math.floor(sec / 60);
+    const remSec = Math.floor(sec % 60);
+    return `${mins}м ${remSec < 10 ? '0' : ''}${remSec}с`;
+  }
+
+  // Доступный баланс в меню и магазине = постоянный кошелёк + деньги текущего незавершённого матча
+  function getTotalAvailableBalance() {
+    return walletBalance + matchMoney;
+  }
+
+  function updateHUD() {
+    const totalBalance = getTotalAvailableBalance();
+    // Во время матча в HUD показываем деньги текущего матча (начинаются с 0$, а после паузы продолжают с сохранённой суммы)
+    moneyDisplay.textContent = (gameRunning || hasPausedMatch) ? `${matchMoney}$` : `${walletBalance}$`;
+    timeDisplay.textContent = formatMatchTime(matchElapsedTime);
+    menuBalanceDisplay.textContent = `Баланс: ${totalBalance}$`;
+    shopBalanceDisplay.textContent = `${totalBalance}$`;
+    const fullHearts = '❤️'.repeat(Math.max(0, lives));
+    const emptyHearts = '🖤'.repeat(Math.max(0, 3 - lives));
+    livesDisplay.textContent = fullHearts + emptyHearts;
+  }
+
+  // Списание денег при покупке в магазине (сначала с кошелька, затем при необходимости из текущего матча)
+  function spendMoney(amount) {
+    if (walletBalance >= amount) {
+      walletBalance -= amount;
+    } else {
+      const remainder = amount - walletBalance;
+      walletBalance = 0;
+      matchMoney = Math.max(0, matchMoney - remainder);
+    }
+    saveState();
+  }
+
+  // Отрисовка миниатюры на отдельном маленьком canvas для сложных скинов в магазине
+  function createSkinPreviewCanvas(special) {
+    const pCanvas = document.createElement('canvas');
+    pCanvas.width = 76;
+    pCanvas.height = 76;
+    const pCtx = pCanvas.getContext('2d');
+    const cx = 38, cy = 38, r = 32;
+
+    if (special === 'football') {
+      drawFootballSkin(pCtx, cx, cy, r, 0);
+    } else if (special === 'tennis') {
+      drawTennisSkin(pCtx, cx, cy, r, 0);
+    } else if (special === 'gold') {
+      drawGoldSkin(pCtx, cx, cy, r);
+    }
+    pCanvas.style.width = '100%';
+    pCanvas.style.height = '100%';
+    return pCanvas;
+  }
+
+  // Отрисовка списка скинов в магазине
+  function renderShop() {
+    const totalBalance = getTotalAvailableBalance();
+    shopBalanceDisplay.textContent = `${totalBalance}$`;
+    shopList.innerHTML = '';
+
+    const sections = [
+      { key: 'ball', title: 'Цвет и стиль шарика' },
+      { key: 'trail', title: 'След за шариком' },
+      { key: 'aura', title: 'Аура вокруг шарика' }
+    ];
+
+    sections.forEach(sec => {
+      const label = document.createElement('div');
+      label.className = 'shop-section-label';
+      label.textContent = sec.title;
+      shopList.appendChild(label);
+
+      SHOP_ITEMS.filter(item => item.category === sec.key).forEach(item => {
+        const isOwned = ownedItems.includes(item.id);
+        const isEquipped = equipped[sec.key] === item.id;
+
+        const row = document.createElement('div');
+        row.className = 'shop-item' + (isEquipped ? ' equipped' : '');
+
+        const preview = document.createElement('div');
+        preview.className = 'item-preview';
+
+        if (sec.key === 'ball') {
+          if (item.special === 'football' || item.special === 'tennis' || item.special === 'gold') {
+            preview.appendChild(createSkinPreviewCanvas(item.special));
+            if (item.special === 'gold') {
+              preview.style.boxShadow = '0 0 12px rgba(245, 158, 11, 0.85)';
+            }
+          } else if (item.special === 'rainbow') {
+            preview.style.background = 'conic-gradient(#ef4444, #facc15, #22c55e, #38bdf8, #a855f7, #ef4444)';
+            preview.style.boxShadow = '0 0 12px rgba(236, 72, 153, 0.7)';
+          } else {
+            preview.style.background = item.color;
+            preview.style.boxShadow = `0 0 12px ${item.color}`;
+          }
+        } else if (sec.key === 'trail') {
+          if (item.special === 'rainbow') {
+            preview.style.background = item.preview;
+          } else {
+            preview.style.background = `linear-gradient(135deg, transparent 20%, ${item.preview})`;
+            preview.style.border = `1px dashed ${item.preview}`;
+          }
+        } else {
+          if (item.id === 'aura_none') {
+            preview.style.border = '1px dashed #64748b';
+          } else if (item.id === 'aura_black') {
+            preview.style.background = '#000000';
+            preview.style.boxShadow = '0 0 14px 4px #000000, inset 0 0 6px #334155';
+            preview.style.border = '1px solid #475569';
+          } else {
+            preview.style.background = 'rgba(15, 23, 42, 0.9)';
+            preview.style.boxShadow = `0 0 14px 3px ${item.preview}`;
+            preview.style.border = `2px solid ${item.preview}`;
+          }
+        }
+
+        const info = document.createElement('div');
+        info.className = 'item-info';
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'item-name';
+        nameEl.textContent = item.name;
+
+        const priceEl = document.createElement('div');
+        priceEl.className = 'item-price' + (isOwned ? ' owned' : '');
+        priceEl.textContent = isOwned ? 'Куплено' : `${item.price}$`;
+
+        info.appendChild(nameEl);
+        info.appendChild(priceEl);
+
+        const left = document.createElement('div');
+        left.className = 'item-left';
+        left.appendChild(preview);
+        left.appendChild(info);
+
+        const btn = document.createElement('button');
+        btn.className = 'item-btn';
+
+        if (isEquipped) {
+          btn.classList.add('equipped');
+          btn.textContent = 'Надето';
+        } else if (isOwned) {
+          btn.classList.add('equip');
+          btn.textContent = 'Надеть';
+          btn.addEventListener('click', () => {
+            equipped[sec.key] = item.id;
+            saveState();
+            renderShop();
+            draw();
+          });
+        } else {
+          btn.classList.add('buy');
+          btn.textContent = `Купить`;
+          if (getTotalAvailableBalance() < item.price) {
+            btn.disabled = true;
+          }
+          btn.addEventListener('click', () => {
+            if (getTotalAvailableBalance() >= item.price) {
+              spendMoney(item.price);
+              ownedItems.push(item.id);
+              equipped[sec.key] = item.id;
+              saveState();
+              updateHUD();
+              renderShop();
+              draw();
+            }
+          });
+        }
+
+        row.appendChild(left);
+        row.appendChild(btn);
+        shopList.appendChild(row);
+      });
+    });
+  }
+
+  openShopBtn.addEventListener('click', () => {
+    renderShop();
+    shopModal.classList.add('open');
+  });
+
+  closeShopBtn.addEventListener('click', () => {
+    shopModal.classList.remove('open');
+    updateHUD();
+  });
+
+  function startOrResumeGame() {
+    resize();
+
+    if (hasPausedMatch) {
+      // Продолжаем сохранённый матч с тем же счётом $, временем и жизнями!
+      hasPausedMatch = false;
+      isTouching = false;
+      invulnTimer = 1.0; // Небольшая защита при возвращении в бой
+    } else {
+      // Новый матч после проигрыша всегда начинается с 0$
+      matchMoney = 0;
+      survivalTimer = 0;
+      matchElapsedTime = 0;
+      lives = 3;
+      invulnTimer = 0;
+      rocks = [];
+      particles = [];
+      player.x = width / 2;
+      player.y = height * 0.78;
+      player.trail = [];
+      spawnTimer = 0;
+      isTouching = false;
+    }
+
+    gameRunning = true;
+    updateHUD();
+    overlay.style.display = 'none';
+    exitMatchBtn.style.display = 'block';
+    lastTime = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  function exitToMenu() {
+    if (!gameRunning) return;
+    gameRunning = false;
+    hasPausedMatch = true; // Матч поставлен на паузу — matchMoney, время, жизни и камни сохранены
+    isTouching = false;
+    updateHUD();
+    exitMatchBtn.style.display = 'none';
+    overlayTitle.textContent = 'ПАУЗА';
+    overlayDesc.innerHTML = `Накоплено в матче: <strong style="color:#4ade80;">+${matchMoney}$</strong> • Время: <strong>${formatMatchTime(matchElapsedTime)}</strong><br>Можно посмотреть скины и продолжить с <strong>${matchMoney}$</strong>!`;
+    startBtn.textContent = `Продолжить (${matchMoney}$)`;
+    overlay.style.display = 'flex';
+    draw();
+  }
+
+  exitMatchBtn.addEventListener('click', exitToMenu);
+
+  function gameOver() {
+    gameRunning = false;
+    hasPausedMatch = false;
+    isTouching = false;
+    exitMatchBtn.style.display = 'none';
+
+    // При проигрыше все заработанные в матче деньги (+matchMoney$) зачисляются в общий кошелёк!
+    const earnedInMatch = matchMoney;
+    const survivedTime = matchElapsedTime;
+    walletBalance += earnedInMatch;
+    matchMoney = 0;
+    saveState();
+    updateHUD();
+
+    overlayTitle.textContent = 'ИГРА ОКОНЧЕНА!';
+    overlayDesc.innerHTML = `Вы продержались: <strong>${formatMatchTime(survivedTime)}</strong><br>Получено за матч: <strong style="color:#4ade80;">+${earnedInMatch}$</strong> (зачислено в баланс!)`;
+    startBtn.textContent = 'Начать новый матч (0$)';
+    overlay.style.display = 'flex';
+  }
+
+  function update(dt) {
+    if (invulnTimer > 0) {
+      invulnTimer -= dt;
+    }
+
+    // Счётчик времени в матче
+    matchElapsedTime += dt;
+
+    // Каждые 0.4 секунды жизни в игре дают +1$ в текущий матч
+    survivalTimer += dt;
+    while (survivalTimer >= 0.4) {
+      survivalTimer -= 0.4;
+      matchMoney += 1;
+    }
+
+    updateHUD();
+
+    // След за шариком
+    const hueNow = (performance.now() * 0.25) % 360;
+    player.trail.push({ x: player.x, y: player.y, alpha: 0.6, hue: hueNow });
+    if (player.trail.length > 14) player.trail.shift();
+    player.trail.forEach(t => t.alpha *= 0.89);
+
+    // Появление камней с постоянным интервалом
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnRock();
+      spawnTimer = SPAWN_INTERVAL;
+    }
+
+    // Движение камней с постоянной скоростью
+    for (let i = rocks.length - 1; i >= 0; i--) {
+      const r = rocks[i];
+      r.y += r.speed * dt;
+      r.angle += r.rotSpeed * dt;
+
+      // Проверка столкновения
+      const dist = Math.hypot(r.x - player.x, r.y - player.y);
+      if (dist < (r.radius * 0.88) + player.radius) {
+        if (invulnTimer <= 0) {
+          rocks.splice(i, 1);
+          lives -= 1;
+          updateHUD();
+          createExplosion(r.x, r.y, '#ef4444', '#fca5a5');
+
+          if (lives <= 0) {
+            const ballSkin = getEquippedItem('ball');
+            createExplosion(player.x, player.y, ballSkin.color, '#f8fafc');
+            draw();
+            gameOver();
+            return;
+          } else {
+            invulnTimer = 1.3;
+          }
+        }
+        continue;
+      }
+
+      // Камень улетел за экран
+      if (r.y - r.radius > height) {
+        rocks.splice(i, 1);
+      }
+    }
+
+    // Частицы взрыва
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function drawFootballSkin(targetCtx, x, y, r, rotAngle) {
+    targetCtx.save();
+    targetCtx.translate(x, y);
+
+    const baseGrad = targetCtx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+    baseGrad.addColorStop(0, '#ffffff');
+    baseGrad.addColorStop(0.75, '#e2e8f0');
+    baseGrad.addColorStop(1, '#94a3b8');
+
+    targetCtx.fillStyle = baseGrad;
+    targetCtx.beginPath();
+    targetCtx.arc(0, 0, r, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    targetCtx.beginPath();
+    targetCtx.arc(0, 0, r, 0, Math.PI * 2);
+    targetCtx.clip();
+
+    targetCtx.rotate(rotAngle);
+
+    const pentR = r * 0.36;
+    targetCtx.fillStyle = '#0f172a';
+    targetCtx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      const px = Math.cos(a) * pentR;
+      const py = Math.sin(a) * pentR;
+      if (i === 0) targetCtx.moveTo(px, py);
+      else targetCtx.lineTo(px, py);
+    }
+    targetCtx.closePath();
+    targetCtx.fill();
+
+    targetCtx.strokeStyle = '#334155';
+    targetCtx.lineWidth = Math.max(1.2, r * 0.06);
+
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      const vx = Math.cos(a) * pentR;
+      const vy = Math.sin(a) * pentR;
+      const ox = Math.cos(a) * (r * 0.85);
+      const oy = Math.sin(a) * (r * 0.85);
+
+      targetCtx.beginPath();
+      targetCtx.moveTo(vx, vy);
+      targetCtx.lineTo(ox, oy);
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = '#0f172a';
+      targetCtx.beginPath();
+      targetCtx.arc(Math.cos(a) * r, Math.sin(a) * r, r * 0.32, 0, Math.PI * 2);
+      targetCtx.fill();
+    }
+
+    targetCtx.restore();
+  }
+
+  function drawTennisSkin(targetCtx, x, y, r, rotAngle) {
+    targetCtx.save();
+    targetCtx.translate(x, y);
+
+    const tennisGrad = targetCtx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+    tennisGrad.addColorStop(0, '#d9f99d');
+    tennisGrad.addColorStop(0.6, '#a3e635');
+    tennisGrad.addColorStop(1, '#65a30d');
+
+    targetCtx.fillStyle = tennisGrad;
+    targetCtx.beginPath();
+    targetCtx.arc(0, 0, r, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    targetCtx.beginPath();
+    targetCtx.arc(0, 0, r, 0, Math.PI * 2);
+    targetCtx.clip();
+
+    targetCtx.rotate(rotAngle);
+
+    targetCtx.strokeStyle = '#f8fafc';
+    targetCtx.lineWidth = Math.max(2, r * 0.12);
+
+    targetCtx.beginPath();
+    targetCtx.arc(-r * 0.88, 0, r * 0.82, -Math.PI * 0.42, Math.PI * 0.42);
+    targetCtx.stroke();
+
+    targetCtx.beginPath();
+    targetCtx.arc(r * 0.88, 0, r * 0.82, Math.PI * 0.58, Math.PI * 1.42);
+    targetCtx.stroke();
+
+    targetCtx.restore();
+  }
+
+  function drawGoldSkin(targetCtx, x, y, r) {
+    targetCtx.save();
+    const goldGrad = targetCtx.createRadialGradient(
+      x - r * 0.3, y - r * 0.3, r * 0.1,
+      x, y, r
+    );
+    goldGrad.addColorStop(0, '#fef9c3');
+    goldGrad.addColorStop(0.45, '#facc15');
+    goldGrad.addColorStop(0.8, '#d97706');
+    goldGrad.addColorStop(1, '#92400e');
+
+    targetCtx.fillStyle = goldGrad;
+    targetCtx.beginPath();
+    targetCtx.arc(x, y, r, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    targetCtx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    targetCtx.beginPath();
+    targetCtx.arc(x - r * 0.32, y - r * 0.32, r * 0.26, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    targetCtx.restore();
+  }
+
+  function drawAura(auraSkin, now) {
+    if (auraSkin.id === 'aura_none') return;
+
+    const pulse = Math.sin(now * 0.008) * 3;
+    const auraRadius = player.radius + 17 + pulse;
+    const grad = ctx.createRadialGradient(
+      player.x, player.y, player.radius * 0.7,
+      player.x, player.y, auraRadius
+    );
+
+    if (auraSkin.id === 'aura_black') {
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0.96)');
+      grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.78)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, auraRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius + 11 + pulse * 0.5, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (auraSkin.id === 'aura_cyan') {
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.7)');
+      grad.addColorStop(0.6, 'rgba(14, 165, 233, 0.28)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, auraRadius, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (auraSkin.id === 'aura_fire') {
+      grad.addColorStop(0, 'rgba(249, 115, 22, 0.8)');
+      grad.addColorStop(0.55, 'rgba(239, 68, 68, 0.35)');
+      grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, auraRadius + 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (auraSkin.id === 'aura_gold') {
+      grad.addColorStop(0, 'rgba(250, 204, 21, 0.85)');
+      grad.addColorStop(0.55, 'rgba(245, 158, 11, 0.35)');
+      grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, auraRadius + 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius + 13 + pulse * 0.6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function draw() {
+    const now = performance.now();
+    const ballSkin = getEquippedItem('ball');
+    const trailSkin = getEquippedItem('trail');
+    const auraSkin = getEquippedItem('aura');
+
+    // Фон
+    ctx.fillStyle = '#0b1120';
+    ctx.fillRect(0, 0, width, height);
+
+    // Сетка на фоне
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+    ctx.lineWidth = 1;
+    const gridSize = 48;
+    for (let x = 0; x < width; x += gridSize) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+      ctx.stroke();
+    }
+    for (let y = 0; y < height; y += gridSize) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+
+    // След шарика
+    player.trail.forEach((t, idx) => {
+      const ratio = (idx + 1) / player.trail.length;
+      if (trailSkin.special === 'rainbow') {
+        ctx.fillStyle = `hsla(${t.hue}, 95%, 60%, ${t.alpha * 0.55})`;
+      } else {
+        ctx.fillStyle = `rgba(${trailSkin.rgb}, ${t.alpha * 0.5})`;
+      }
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, player.radius * ratio * 0.88, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Шарик игрока и аура (рисуем и во время игры, и на фоне паузы)
+    if (gameRunning || hasPausedMatch) {
+      const blinkVisible = invulnTimer <= 0 || Math.floor(invulnTimer * 14) % 2 === 0;
+      if (blinkVisible) {
+        ctx.save();
+
+        drawAura(auraSkin, now);
+
+        const spinAngle = (now * 0.002) % (Math.PI * 2);
+
+        if (invulnTimer > 0 && gameRunning) {
+          ctx.shadowBlur = 16;
+          ctx.shadowColor = '#f59e0b';
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#fef3c7';
+          ctx.beginPath();
+          ctx.arc(player.x - player.radius * 0.3, player.y - player.radius * 0.3, player.radius * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (ballSkin.special === 'football') {
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = 'rgba(255, 255, 255, 0.5)';
+          drawFootballSkin(ctx, player.x, player.y, player.radius, spinAngle);
+        } else if (ballSkin.special === 'tennis') {
+          ctx.shadowBlur = 14;
+          ctx.shadowColor = '#a3e635';
+          drawTennisSkin(ctx, player.x, player.y, player.radius, spinAngle);
+        } else if (ballSkin.special === 'gold') {
+          ctx.shadowBlur = 18;
+          ctx.shadowColor = '#facc15';
+          drawGoldSkin(ctx, player.x, player.y, player.radius);
+        } else {
+          let currentBallColor = ballSkin.color;
+          let currentHighlight = ballSkin.highlight;
+
+          if (ballSkin.special === 'rainbow') {
+            const hue = (now * 0.2) % 360;
+            currentBallColor = `hsl(${hue}, 90%, 58%)`;
+            currentHighlight = '#ffffff';
+          }
+
+          ctx.shadowBlur = 16;
+          ctx.shadowColor = currentBallColor;
+          ctx.fillStyle = currentBallColor;
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = currentHighlight;
+          ctx.beginPath();
+          ctx.arc(player.x - player.radius * 0.3, player.y - player.radius * 0.3, player.radius * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    // Камни
+    rocks.forEach(r => {
+      ctx.save();
+      ctx.translate(r.x, r.y);
+      ctx.rotate(r.angle);
+      ctx.fillStyle = '#64748b';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      r.vertices.forEach((v, idx) => {
+        if (idx === 0) ctx.moveTo(v.x, v.y);
+        else ctx.lineTo(v.x, v.y);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Частицы
+    particles.forEach(p => {
+      ctx.globalAlpha = p.life / p.maxLife;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(timestamp) {
+    if (!gameRunning) return;
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+    lastTime = timestamp;
+    update(dt);
+    draw();
+    if (gameRunning) requestAnimationFrame(loop);
+  }
+
+  startBtn.addEventListener('click', startOrResumeGame);
+  resize();
+  updateHUD();
+  draw();
+  runRealisticLoader();
+</script>
+</body>
+</html>
